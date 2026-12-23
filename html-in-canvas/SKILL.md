@@ -25,7 +25,7 @@ references/spec/
 
 Read `overview.md` + `api-reference.md` at minimum. Add the others as the task needs them (3D → examples-analysis; "why doesn't X work" → open-questions + design-decisions; migrating old code → overview's migration table + browser-support).
 
-**Staying current:** this is a snapshot of the WICG explainer as of **2026-11-07** (upstream `5d9d970`), checked against the Chromium M157 IDL. The upstream sources are https://github.com/WICG/html-in-canvas (`README.md` + `Examples/`) and the HTML spec PR https://github.com/whatwg/html/pull/11588. Now that the feature has shipped, breaking changes should be rare. Watch for spec-PR review changes and Chromium IDL changes under `third_party/blink/renderer/core/html/canvas/`. If you have network access and the task depends on exact details, check for changes after that date. If upstream has diverged, tell the user, and offer to refresh `references/spec/`. Never *require* that check. The bundled copy is enough to answer.
+**Staying current:** this is a snapshot of the WICG explainer as of **2026-12-22** (upstream `dc97a59`), checked against the Chromium trunk IDL (M162). The upstream sources are https://github.com/WICG/html-in-canvas (`README.md` + `Examples/`) and the HTML spec PR https://github.com/whatwg/html/pull/11588. Now that the feature has shipped, breaking changes should be rare. Watch for spec-PR review changes and Chromium IDL changes under `third_party/blink/renderer/core/html/canvas/`. If you have network access and the task depends on exact details, check for changes after that date. If upstream has diverged, tell the user, and offer to refresh `references/spec/`. Never *require* that check. The bundled copy is enough to answer.
 
 If the spec and the quick reference below ever disagree, the spec wins. Flag the discrepancy to the user.
 
@@ -43,7 +43,8 @@ It's fine for production in Chromium 157+, but always **feature-detect and keep 
 
 - **Chrome / Edge / other Chromium 157+:** on by default. No flags.
 - **Chromium < 157:** old API shape behind flags or the M148–150 origin trial (e.g. Brave 1.89 on Chromium 147). Treat as unsupported unless the user specifically needs it.
-- **Firefox / Safari:** not implemented. Standards-position requests are open with no position (mozilla#1076, WebKit#630).
+- **Safari / WebKit:** not implemented yet, though WebKit officially took **`position: support`** on 2026-12-07 (`WebKit#630`).
+- **Firefox:** not implemented. Position request `mozilla#1076` is open with no position yet.
 - Feature-detect with `'drawElementImage' in CanvasRenderingContext2D.prototype`, and `'getElementImageDefaultSize' in HTMLCanvasElement.prototype` for the shipped shape.
 
 Confirm against `browser-support.md`.
@@ -58,7 +59,7 @@ Confirm against `browser-support.md`.
   - Throws if the element isn't `drawable`, before the first snapshot, or if the element is inside a nested `<canvas>`.
 - **`paint` event** (`CanvasPaintEvent`, `event.changedElements`) fires after Paint each rendering update when a snapshot changed. **Draw calls land this frame. DOM mutations land next frame.** Fires in reverse tree order (descendants first). Geometry/CSS-transform changes don't trigger it.
 - **`canvas.requestPaint()`** forces one `paint` next frame. Use it for the initial paint, continuous animation, and after mutations made inside `onpaint`.
-- **`canvas.updateElementGeometry(el, { canvasTransform?, canvasClip?, preserveHitTestOrder? })`** sets geometry manually. **Required for WebGL/WebGPU.** `canvasTransform` maps the border box → canvas **CSS** coordinates. `canvasClip` (formerly `clip`) limits the hit region. Also `clearElementGeometry(el)` and `getElementTransform(el)` (now one argument).
+- **`canvas.updateElementGeometry(el, { canvasTransform?, canvasClip?, preserveHitTestOrder? })`** sets geometry manually. **Required for WebGL/WebGPU.** `canvasTransform` maps the border box → canvas **CSS** coordinates. `canvasClip` (formerly `clip`) limits the hit region. Also `clearElementGeometry(el)` and `getElementTransform(el)` (now one argument). Both `updateElementGeometry` and `clearElementGeometry` throw `InvalidStateError` if called on a canvas that isn't the element's (or `ElementImage`'s) nearest ancestor `<canvas>`, on a non-drawable element, or on a closed `ElementImage`.
 - **`canvas.getElementImageDefaultSize(el)`** returns `{ width, height }` (`double`s, canvas grid units): the default draw size. Use it to size textures. It's also on `OffscreenCanvas`, and accepts an `ElementImage`.
 - **`canvas.captureElementImage(el)`** returns a transferable `ElementImage`. It has only `close()` and **no longer has `width`/`height`**. Use it for workers + `OffscreenCanvas`. Worker geometry updates are batched to the main thread, which then fires `canvas.onelementgeometryupdate` (`event.elements`).
 - **WebGL:** `gl.texElementSubImage2D(target, level, xoffset, yoffset, el, config?)`. It **doesn't allocate**, so call `texImage2D(..., null)` first, sized from `getElementImageDefaultSize`. Use `TEXTURE_MIN_FILTER = LINEAR`.
@@ -83,9 +84,9 @@ canvas.onpaint = () => {
 };
 
 new ResizeObserver(([entry]) => {
-  canvas.width  = entry.devicePixelContentBoxSize[0].inlineSize;
-  canvas.height = entry.devicePixelContentBoxSize[0].blockSize;
-}).observe(canvas, { box: 'device-pixel-content-box' });
+  canvas.width  = entry.contentRect.width * devicePixelRatio;
+  canvas.height = entry.contentRect.height * devicePixelRatio;
+}).observe(canvas);
 
 canvas.requestPaint();                          // first paint
 ```
@@ -107,7 +108,7 @@ For WebGL/WebGPU, `try` the new method and fall back to `texElementImage2D(targe
 
 ## DPR / canvas sizing
 
-Upstream (README, all demos) sizes the canvas grid to **device pixels** via `ResizeObserver` with `box: 'device-pixel-content-box'`, and expresses draw coordinates in grid pixels (`el.offsetWidth * devicePixelRatio`, etc.). Follow that by default.
+Upstream (README, all demos since `dc97a59`, 2026-12-04) sizes the canvas grid to **device pixels** using a regular `ResizeObserver` (`entry.contentRect.width * devicePixelRatio`, `entry.contentRect.height * devicePixelRatio`) rather than `box: 'device-pixel-content-box'` (which isn't widely supported), and expresses draw coordinates in grid pixels (`el.offsetWidth * devicePixelRatio`, etc.). Follow that by default.
 
 Field testing on old (Chromium 147-era) builds sometimes showed DPR-scaled bitmaps breaking the children's layout (wrong wrapping or flex sizing on Retina), where sizing 1:1 with CSS px held up better. If HiDPI layout looks wrong, try 1:1 and tell the user the trade-off (softer text). This hasn't been re-verified on the new API.
 
@@ -119,7 +120,7 @@ Field testing on old (Chromium 147-era) builds sometimes showed DPR-scaled bitma
 
 3. **WebGL/WebGPU need explicit `updateElementGeometry` every paint.** Without it, drawn elements are not hit-testable, have no a11y geometry, and focus/clicks go nowhere. Project the textured quad to canvas CSS px and build a `DOMMatrix` (see the WebGL card in `examples-analysis.md`). Set `inert` on drawables that aren't currently visible (e.g. a card's back face).
 
-4. **`texElementSubImage2D` needs pre-allocated storage.** Allocate once with `texImage2D(..., null)` from `Math.ceil` of `canvas.getElementImageDefaultSize(el)`'s `width`/`height`, and re-allocate when the element grows. `captureElementImage(el).width` is `undefined` in Chrome 157, so old code silently allocates a 0×0 texture. Otherwise you get GL errors or blank textures.
+4. **`texElementSubImage2D` needs pre-allocated storage (and `Math.ceil`).** Allocate once with `texImage2D(..., null)` from `Math.ceil` of `canvas.getElementImageDefaultSize(el)`'s `width`/`height`, and re-allocate when the element grows. Passing fractional `double` sizes un-ceiled truncates via WebIDL and triggers `GL_INVALID_VALUE` (issue #191). Also clamp very large texture sizes on high-DPR mobile devices so allocations don't exceed GPU buffer limits (issue #192). `captureElementImage(el).width` is `undefined` in Chrome 157+, so old code silently allocates a 0×0 texture.
 
 5. **The source canvas must actually be painted by the browser.** `display:none`, `visibility:hidden`, `opacity:0`, `left:-9999px`, and `clip-path: inset(50%)` can make Chrome skip painting. Then there's no snapshot, and `drawElementImage` throws or draws blank. To hide a staging canvas but keep it painted, wrap it in a `1×1` `overflow:hidden` container at a real on-screen position and let it overflow. (Seen on old builds. Still a sensible default.)
 
@@ -139,7 +140,11 @@ Field testing on old (Chromium 147-era) builds sometimes showed DPR-scaled bitma
 
 13. **`canvasClip` hit testing under rotation is coarse.** With a rotated or skewed `canvasTransform`, Chrome 157 hit-tests against the clip's axis-aligned bounding box (issue #186). Clicks just outside a rotated clip can still hit the element.
 
-14. **Old code that "looks right" fails quietly in Chrome 157.** `layoutsubtree` is ignored, so children stay fallback content and nothing draws. `{ clip }` is ignored as an unknown dictionary key. `ElementImage.width` is `undefined`. When reviewing or migrating code, grep for all three.
+14. **Old code that "looks right" fails quietly in Chrome 157+.** `layoutsubtree` is ignored, so children stay fallback content and nothing draws. `{ clip }` is ignored as an unknown dictionary key. `ElementImage.width` is `undefined`. When reviewing or migrating code, grep for all three.
+
+15. **WebGPU `drawElementImageToTexture` clips wide-gamut colors to sRGB.** Even with `colorSpace: "display-p3"` or an `rgba16float` destination texture, wide-gamut CSS colors (e.g. `color(display-p3 ...)`) are currently rasterized in sRGB (issue #193).
+
+16. **Nested animated `<canvas>` / `OffscreenCanvas` quirks.** Chrome 157/158 had a renderer OOM leak when a `drawable` contained an animated `<canvas>` (fixed in crbug 587969368, issue #189). Nested `OffscreenCanvas` commits automatically trigger `paint` starting in M160 (crbug 576333010, issue #187); on Chrome 157–159, call `requestPaint()` manually after committing.
 
 ## Self-check before reporting done
 
@@ -155,6 +160,6 @@ Field testing on old (Chromium 147-era) builds sometimes showed DPR-scaled bitma
 
 ## References in this skill
 
-- `references/spec/`: six spec files synced from `WICG/html-in-canvas` (`5d9d970`) and checked against the Chromium M157 IDL on 2026-11-07. This is the source of truth and works on any machine.
+- `references/spec/`: six spec files synced from `WICG/html-in-canvas` (`dc97a59`) and checked against the Chromium trunk IDL (M162) on 2026-12-22. This is the source of truth and works on any machine.
 
 When editing demos inside a local `html-in-canvas-dot-dev` checkout, also follow that repo's `CLAUDE.md`. Note: that site's own `spec/` directory was last synced 2026-04-14 and predates the API change.

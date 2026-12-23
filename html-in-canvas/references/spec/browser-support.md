@@ -5,7 +5,7 @@ order: 6
 
 # Browser Support
 
-_Checked against Chromium source (`chrome/VERSION` 159 trunk and the M157 release branch `branch-heads/8103`), chromestatus, and the [`WICG/html-in-canvas` README](https://github.com/WICG/html-in-canvas/blob/main/README.md) on 2026-11-07._
+_Checked against Chromium source (`chrome/VERSION` 162 trunk), chromestatus, standards-positions, and the [`WICG/html-in-canvas` README](https://github.com/WICG/html-in-canvas/blob/main/README.md) on 2026-12-22._
 
 ## Status
 
@@ -21,10 +21,11 @@ _Checked against Chromium source (`chrome/VERSION` 159 trunk and the M157 releas
 | M148–M150 | Origin trial (`HTMLInCanvas`). Old API shape. |
 | ~M154–M156 (Canary/Dev, Aug–Oct 2026) | Transitional: the new API shape landed piecemeal behind **both** `#canvas-draw-element` and `#enable-experimental-web-platform-features`, with old names kept as fallbacks. |
 | M157 (2026-11-03) | Enabled by default. **Only the new shape.** `layoutsubtree`, the `DOMMatrix` return value, `getElementTransform(el, drawTransform)`, `texElementImage2D`, `copyElementImageToTexture`, and `ElementImage.width/height` are all gone. |
+| M158–M160 (Nov–Dec 2026) | Stable rollouts and bug fixes (no IDL shape changes): stricter `InvalidStateError` validation on `updateElementGeometry`/`clearElementGeometry` (`6e15a3d`, 2026-11-09), renderer OOM fix for animated `<canvas>` inside a drawable (crbug 587969368), and automatic `paint` events on nested `OffscreenCanvas` commits in M160 (crbug 576333010). |
 
-## Verified API surface in Chrome 157
+## Verified API surface in Chrome 157+
 
-Read from the M157 branch IDL. It matches the explainer at `5d9d970`:
+Read from Chromium trunk IDL (M162, unchanged in shape since M157). It matches the explainer at `dc97a59`:
 
 - `HTMLCanvasElement`: `content` (`"fallback"` | `"drawable"`), `onpaint`, `onelementgeometryupdate`, `requestPaint()`, `getElementImageDefaultSize()`, `getElementTransform()`, `captureElementImage()`, `updateElementGeometry()`, `clearElementGeometry()`
 - `OffscreenCanvas`: `getElementImageDefaultSize()`, `updateElementGeometry()`, `clearElementGeometry()`
@@ -56,9 +57,9 @@ The official demos still write `<canvas content="drawable" layoutsubtree>` and k
 - **Edge / Opera / other Chromium forks:** follow their Chromium milestone. On by default once they're on Chromium 157.
 - **Brave:** same, once its Chromium base reaches 157. Older Brave (e.g. 1.89 on Chromium 147) has only the old API behind `brave://flags/#canvas-draw-element`.
 - **Firefox:** not implemented. Position request [mozilla/standards-positions#1076](https://github.com/mozilla/standards-positions/issues/1076) is open, with no position yet.
-- **Safari / WebKit:** not implemented. Position request [WebKit/standards-positions#630](https://github.com/WebKit/standards-positions/issues/630) is open, with no position yet.
+- **Safari / WebKit:** not yet implemented, though WebKit closed [WebKit/standards-positions#630](https://github.com/WebKit/standards-positions/issues/630) on **2026-12-07** with **`position: support`**.
 
-Production code must feature-detect and keep a non-canvas fallback (plain DOM) for Firefox, Safari, and older Chromium.
+Production code must feature-detect and keep a non-canvas fallback (plain DOM) for Firefox, Safari, and older Chromium. For experimentation or gradual adoption in Firefox 155+ and Safari 27+, there is also a community MIT polyfill (`@giuseppe-scotto-lavina/html-in-canvas-polyfill`, issue #190) that keeps live DOM in an invisible overlay and draws SVG snapshots (≥1 frame lag, steps aside automatically where native support exists).
 
 ## Feedback
 

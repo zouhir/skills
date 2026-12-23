@@ -5,7 +5,7 @@ order: 5
 
 # Open Questions & Issues
 
-_Synced from [`WICG/html-in-canvas` issues](https://github.com/WICG/html-in-canvas/issues) on 2026-11-07._
+_Synced from [`WICG/html-in-canvas` issues](https://github.com/WICG/html-in-canvas/issues) on 2026-12-22._
 
 ## Resolved since the April 2026 snapshot
 
@@ -24,16 +24,31 @@ These are closed or superseded by the Aug–Sep 2026 API changes:
 
 Both announcements were closed after Chrome 157 enabled the feature by default. The migration period is over, and Chrome 157 has no old names.
 
+## Recently closed (Nov–Dec 2026)
+
+- **[#191](https://github.com/WICG/html-in-canvas/issues/191) (closed 2026-12-03):** Confirmed that `canvas.getElementImageDefaultSize(el)` is the replacement for removed `ElementImage.width/height`, and empirically showed that passing un-ceiled fractional sizes to `texImage2D` (WebIDL truncates them) causes `GL_INVALID_VALUE` on `texElementSubImage2D` — always use `Math.ceil`.
+- **[#190](https://github.com/WICG/html-in-canvas/issues/190) (closed 2026-11-20):** Community polyfill (`@giuseppe-scotto-lavina/html-in-canvas-polyfill`) implementing the current API for Firefox 155+ and Safari 27+ via an invisible live DOM layer + SVG snapshots (≥1 frame lag).
+- **[#189](https://github.com/WICG/html-in-canvas/issues/189) (closed 2026-11-20):** Renderer OOM in Chrome 157/158 when a `drawable` contained an animated `<canvas>` (both WebGL `texElementSubImage2D` and 2D `drawElementImage`). Fixed by [crbug 587969368](https://crbug.com/587969368).
+
 ## Still open
 
+### [#193: `drawElementImageToTexture` always rasterizes in sRGB (wide-gamut clipping)](https://github.com/WICG/html-in-canvas/issues/193)
+WebGPU `drawElementImageToTexture` currently clips wide-gamut CSS colors (e.g. `color(display-p3 1 0 0)`) to sRGB even when the canvas is configured with `colorSpace: "display-p3"` or the destination texture is `rgba16float`.
+
+### [#192: Three.js scenes & searchable 3D graph of HTML cards (field feedback)](https://github.com/WICG/html-in-canvas/issues/192)
+Integration feedback replacing `fillText` screens and building a 3D graph of HTML cards with `texElementSubImage2D` / `drawElementImageToTexture` + `updateElementGeometry`. Notable gotcha from the thread: on high-DPR mobile devices, `getElementImageDefaultSize()` can return very large dimensions (e.g. 8058×5629), which can exceed GPU buffer limits (`rgba16float`) and trigger device loss if not clamped.
+
 ### [#188: Support drawing image backdrops](https://github.com/WICG/html-in-canvas/issues/188)
-Request for a `DrawElementImageOptions` flag that samples the canvas backdrop, for glass-like effects. Related to #79. Not available today, so build backdrop effects manually from what you've already drawn.
+Request for a `DrawElementImageOptions` flag that samples the canvas backdrop, for glass-like effects. Maintainer noted (2026-11-05) that CSS `backdrop-filter` on a `drawable` element already uses the canvas content as the backdrop in Chromium (WPT `css-backdrop-filter.tentative.html`), though arbitrary JS/custom-pass backdrop sampling isn't an option on `drawElementImage`.
 
 ### [#187: Framework integration via `drawElementImageToTexture`](https://github.com/WICG/html-in-canvas/issues/187)
-Field feedback from a React/Vue framework that presents app UI through WebGPU textures. Useful reading for framework-scale integrations.
+Field feedback from [Underglass](https://github.com/RaananW/underglass), a React/Vue framework presenting app UI through WebGPU textures. Update (Nov–Dec 2026): Chromium fixed crbug 576333010 in M160 (`2044075`, nested `OffscreenCanvas` commits now automatically fire `paint` without `requestPaint()`); crbug 576333009 (nested `<canvas>` capture quirks) remains open.
 
 ### [#186: `canvasClip` hit testing under non-axis-aligned transforms](https://github.com/WICG/html-in-canvas/issues/186)
 In Chrome 157, a `canvasClip` under a rotated or skewed `canvasTransform` hit-tests against the clip's axis-aligned bounding box, not the transformed rectangle ([crbug 573454036](https://issues.chromium.org/issues/573454036)). **Implication:** clicks just outside a rotated clip can still land on the element.
+
+### [#185: DOM-based portfolio UI with WebGL effects (origin trial feedback)](https://github.com/WICG/html-in-canvas/issues/185)
+Field feedback from using HTML-in-Canvas for a DOM-based portfolio with WebGL effects.
 
 ### [#171: Allow on-demand paint records for offline rendering](https://github.com/WICG/html-in-canvas/issues/171)
 For offline video export you want to change DOM state and get its snapshot *immediately* (a hypothetical `await drawable.recordPaint()`). Today you `requestPaint()` and await the next `paint`, which adds ~8–17 ms per frame at 60 Hz. **Implication:** frame-by-frame export is bound to the display's frame rate for now.
@@ -66,7 +81,7 @@ For granular redraw. Today you track removals yourself.
 html2canvas-style libraries evaluating `drawElementImage` as a backend.
 
 ### [#79: `backdrop-filter` using canvas content as the backdrop root](https://github.com/WICG/html-in-canvas/issues/79)
-Not supported. `backdrop-filter` on a drawable doesn't see pixels already in the canvas.
+Issue remains open for spec/edge-case tracking, though Chromium now has a tentative WPT (`css-backdrop-filter.tentative.html`) where CSS `backdrop-filter` on a `drawable` samples the canvas content as its backdrop (see #188).
 
 ### [#77: Surface when cross-origin content has been omitted](https://github.com/WICG/html-in-canvas/issues/77)
 No exception or warning today. Omitted cross-origin content just doesn't paint. A DevTools Issues entry has been proposed.

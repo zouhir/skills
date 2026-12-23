@@ -5,7 +5,7 @@ order: 2
 
 # HTML-in-Canvas API Reference
 
-_Synced from the [`WICG/html-in-canvas` README](https://github.com/WICG/html-in-canvas/blob/main/README.md) IDL as of 2026-11-07 (upstream commit `5d9d970`), and checked against the Chromium M157 IDL (the first version with this on by default). They match._
+_Synced from the [`WICG/html-in-canvas` README](https://github.com/WICG/html-in-canvas/blob/main/README.md) IDL as of 2026-12-22 (upstream commit `dc97a59`), and checked against the Chromium trunk IDL (M162). They match._
 
 ## IDL Definitions
 
@@ -69,8 +69,8 @@ partial interface HTMLCanvasElement {
 | `requestPaint()` | Fire `paint` once at the next rendering opportunity even if nothing changed. Analogous to `requestAnimationFrame()`. |
 | `captureElementImage(element)` | Returns the most recent snapshot of a `drawable` element as a transferable `ElementImage`. |
 | `getElementImageDefaultSize(element)` | Returns `{ width, height }` (`double`, canvas grid coordinates): the size `drawElementImage` uses when `dw`/`dh` are omitted. Use it to size textures. Accepts an `Element` or `ElementImage`. Replaces the removed `ElementImage.width/height`. |
-| `updateElementGeometry(element, options)` | Sets the element's canvas transform (`canvasTransform`), hit-test clip (`canvasClip`), and hit-test order. Required for WebGL/WebGPU; automatic for 2D. |
-| `clearElementGeometry(element)` | Clears the state set by `updateElementGeometry`. |
+| `updateElementGeometry(element, options)` | Sets the element's canvas transform (`canvasTransform`), hit-test clip (`canvasClip`), and hit-test order. Required for WebGL/WebGPU; automatic for 2D. Throws `InvalidStateError` if called on a canvas other than the element's (or `ElementImage`'s) nearest ancestor `<canvas>`, on a non-drawable element, or on a closed `ElementImage`. |
+| `clearElementGeometry(element)` | Clears the state set by `updateElementGeometry`. Throws `InvalidStateError` under the same mismatched-canvas / non-drawable / closed-`ElementImage` conditions (enforced in Chromium `6e15a3d`, 2026-11-09). |
 | `getElementTransform(element)` | Reads back the current canvas transform. **Signature changed:** it no longer takes a `drawTransform` argument. |
 | `onelementgeometryupdate` | Fires on the `<canvas>` after batched OffscreenCanvas geometry updates are applied. |
 
@@ -176,7 +176,7 @@ partial interface WebGLRenderingContext {
 };
 ```
 
-⚠️ Replaces `texElementImage2D`. Like `texSubImage2D`, it **does not allocate storage**. You must allocate first (`texImage2D(..., null)` or `texStorage2D`), sized to `config.width/height` or the element's default size (`canvas.getElementImageDefaultSize(el)`, rounded up). Re-allocate only when the element grows.
+⚠️ Replaces `texElementImage2D`. Like `texSubImage2D`, it **does not allocate storage**. You must allocate first (`texImage2D(..., null)` or `texStorage2D`), sized to `config.width/height` or `Math.ceil` of the element's default size (`canvas.getElementImageDefaultSize(el)`). Passing fractional `double` values without `Math.ceil` truncates via WebIDL and triggers `GL_INVALID_VALUE` in `texElementSubImage2D` (issue #191). Re-allocate only when the element grows.
 
 ```js
 const { width, height } = canvas.getElementImageDefaultSize(element);
@@ -281,10 +281,10 @@ Elements that no longer exist when the event fires are left out of `elements`.
     ctx.reset();
     ctx.drawElementImage(form, 100, 0); // geometry/hit testing sync automatically
   };
-  new ResizeObserver((entries) => {
-    canvas.width = entries[0].devicePixelContentBoxSize[0].inlineSize;
-    canvas.height = entries[0].devicePixelContentBoxSize[0].blockSize;
-  }).observe(canvas, { box: 'device-pixel-content-box' });
+  new ResizeObserver(([entry]) => {
+    canvas.width = entry.contentRect.width * devicePixelRatio;
+    canvas.height = entry.contentRect.height * devicePixelRatio;
+  }).observe(canvas);
 </script>
 ```
 
@@ -373,13 +373,13 @@ For 3D, `canvasTransform` maps the element's border box into the canvas's **CSS*
 
 ### Device Pixel Ratio Handling
 
-Size the canvas grid to device pixels:
+Size the canvas grid to device pixels with a standard `ResizeObserver` (upstream switched away from `box: 'device-pixel-content-box'` in `dc97a59`, 2026-12-04, because it isn't widely supported):
 
 ```js
 new ResizeObserver(([entry]) => {
-  canvas.width = entry.devicePixelContentBoxSize[0].inlineSize;
-  canvas.height = entry.devicePixelContentBoxSize[0].blockSize;
-}).observe(canvas, { box: 'device-pixel-content-box' });
+  canvas.width = entry.contentRect.width * devicePixelRatio;
+  canvas.height = entry.contentRect.height * devicePixelRatio;
+}).observe(canvas);
 ```
 
 Then express `drawElementImage` coordinates in grid pixels (CSS px × `devicePixelRatio`). For OffscreenCanvas, where you can't set the size directly on the element, the upstream example posts `contentRect.width * devicePixelRatio` to the worker and calls `canvas.requestPaint()`.

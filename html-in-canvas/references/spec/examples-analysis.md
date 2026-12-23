@@ -5,7 +5,7 @@ order: 4
 
 # Official Examples Analysis
 
-All examples live at https://wicg.github.io/html-in-canvas/Examples/ (synced 2026-11-07, upstream `5d9d970`).
+All examples live at https://wicg.github.io/html-in-canvas/Examples/ (synced 2026-12-22, upstream `dc97a59`).
 
 **Transitional markup:** every official demo still writes `<canvas content="drawable" layoutsubtree>` with a comment: "content=drawable is the new API and layoutsubtree has been left" so they still work on older builds. The WebGL and WebGPU demos also `try` the new method names and fall back to the old ones. Chrome 157+ needs none of this. Copy only the new-API paths unless the user targets pre-157 builds.
 
@@ -118,7 +118,7 @@ function getInFlowRect(element) {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
   gl.texElementSubImage2D(gl.TEXTURE_2D, 0, 0, 0, element);
   ```
-  with `try/catch` fallbacks to `texElementImage2D(target, level, ifmt, fmt, type, el)` and an even older `texElementImage2D(target, ifmt, el)`. (Before 2026-10-09 the demo sized from `captureElementImage(element).width/height`, which no longer exists.) The demo passes the `double` sizes straight in, and WebIDL truncates them. Wrap them in `Math.ceil` in your own code so a fractional edge isn't cropped.
+  with `try/catch` fallbacks to `texElementImage2D(target, level, ifmt, fmt, type, el)` and an even older `texElementImage2D(target, ifmt, el)`. (Before 2026-10-09 the demo sized from `captureElementImage(element).width/height`, which no longer exists.) The demo passes the `double` sizes straight in, and WebIDL truncates them, which causes `GL_INVALID_VALUE` in `texElementSubImage2D` on fractional sizes (issue #191). Always wrap them in `Math.ceil` in your own code.
 - `TEXTURE_MIN_FILTER = LINEAR`, `CLAMP_TO_EDGE`.
 - **Geometry sync:** after drawing, it projects the quad's top-left and bottom-right through the model-to-screen matrix, maps GL clip space (−1…1) to canvas CSS px, and builds a `DOMMatrix` (`a`/`d` = scale from the 400px element, `e`/`f` = offset):
   ```js
@@ -127,7 +127,7 @@ function getInFlowRect(element) {
   else
     visible_elmt.style.transform = canvas_transform.toString();   // old builds
   ```
-- `onpaint` calls `canvas.requestPaint()` to loop. The ResizeObserver records both `devicePixelContentBoxSize` (grid) and `contentBoxSize` (CSS size, used for the geometry math).
+- `onpaint` calls `canvas.requestPaint()` to loop. The ResizeObserver sets `canvas.width`/`height` from `entry.contentRect.width * devicePixelRatio` / `entry.contentRect.height * devicePixelRatio` and records `entry.contentRect.width`/`height` as CSS size for the geometry math (updated in `dc97a59` from `device-pixel-content-box`).
 
 **Insight:** This resolves the old issue #71 ("replace webGL demo with one that is interactive"). The pattern for interactive 3D HTML is: draw to a texture, then `updateElementGeometry` with the projected screen rect, then `inert` the faces you can't see. You no longer need to raycast and re-dispatch events for planar, affine-projected surfaces.
 
@@ -193,7 +193,7 @@ canvas.onpaint = () => {
 canvas.requestPaint(); // initial paint
 
 new ResizeObserver(([entry]) => {
-  canvas.width = entry.devicePixelContentBoxSize[0].inlineSize;
-  canvas.height = entry.devicePixelContentBoxSize[0].blockSize;
-}).observe(canvas, { box: 'device-pixel-content-box' });
+  canvas.width = entry.contentRect.width * devicePixelRatio;
+  canvas.height = entry.contentRect.height * devicePixelRatio;
+}).observe(canvas);
 ```

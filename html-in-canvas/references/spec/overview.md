@@ -5,7 +5,7 @@ order: 1
 
 # HTML-in-Canvas Spec Overview
 
-**Source:** https://github.com/WICG/html-in-canvas (synced 2026-11-07, upstream `5d9d970`; cross-checked against Chromium M157 IDL)  
+**Source:** https://github.com/WICG/html-in-canvas (synced 2026-12-22, upstream `dc97a59`; cross-checked against Chromium trunk IDL, M162)  
 **Status:** Living explainer, continuously updated. HTML spec PR [whatwg/html#11588](https://github.com/whatwg/html/pull/11588) is open. **Enabled by default in Chrome 157+** (stable 2026-11-03), with no flags. Not in Firefox or Safari. See `browser-support.md`.  
 **Authors:** Philip Rogers, Stephen Chenney (Igalia), Chris Harrelson, Philip Jägenstedt, Stefan Zager, Khushal Sagar, Vladimir Levin, Fernando Serboncini
 
@@ -107,10 +107,10 @@ Each drawable element has three pieces of geometry state, used for hit testing, 
     ctx.drawElementImage(form, 100, 0);
   };
 
-  new ResizeObserver((entries) => {
-    canvas.width = entries[0].devicePixelContentBoxSize[0].inlineSize;
-    canvas.height = entries[0].devicePixelContentBoxSize[0].blockSize;
-  }).observe(canvas, { box: 'device-pixel-content-box' });
+  new ResizeObserver(([entry]) => {
+    canvas.width = entry.contentRect.width * devicePixelRatio;
+    canvas.height = entry.contentRect.height * devicePixelRatio;
+  }).observe(canvas);
 </script>
 ```
 
